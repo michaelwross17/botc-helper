@@ -11488,6 +11488,12 @@ function isReminderPermanent(reminder) {
   // the rest of the game as a reference.
   if (reminder.charId === 'grandmother' && /grandchild|child/i.test(reminder.label || '')) return true;
   if (reminder.charId === 'grandmother' && /^saw/i.test(reminder.label || '')) return true;
+  // Pixie — 'Mad about <Role>' marker tracks the role assigned at setup and
+  // must live the entire game so the death-trigger check fires whenever that
+  // role dies. 'Pixie is: <Role>' marks the gained ability post-trigger and
+  // is also permanent.
+  if (reminder.charId === 'pixie' && /^mad about\s+/i.test(reminder.label || '')) return true;
+  if (reminder.charId === 'pixie' && /^pixie is:/i.test(reminder.label || '')) return true;
   return false;
 }
 
