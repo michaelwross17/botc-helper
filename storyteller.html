@@ -791,6 +791,40 @@ function App() {
     };
   }, [roomCode]);
 
+  // Stale-room cleanup. Once per page load (after Firebase is up and we know
+  // the current roomCode so we can exclude it), scan /rooms and delete any
+  // room whose lastActivityAt is missing or older than 4 hours. Idempotent.
+  useEffect(() => {
+    if (!roomCode || !window.__BOTC_DB__) return;
+    if (isSpectator) return; // Don't let read-only spectators trigger writes.
+    const STALE_MS = 4 * 60 * 60 * 1000; // 4 hours
+    const now = Date.now();
+    const db = window.__BOTC_DB__;
+    let cancelled = false;
+    // Small delay so we don't compete with the room-state load on first paint.
+    const t = setTimeout(() => {
+      db.ref('rooms').once('value').then(snap => {
+        if (cancelled) return;
+        const all = snap.val() || {};
+        const keys = Object.keys(all);
+        let deleted = 0;
+        for (const key of keys) {
+          if (key === roomCode) continue;
+          const node = all[key] || {};
+          const ts = node.lastActivityAt;
+          const isStale = !ts || (typeof ts === 'number' && (now - ts) > STALE_MS);
+          if (isStale) {
+            deleted++;
+            db.ref('rooms/' + key).remove()
+              .catch(e => console.error('[room-cleanup] failed for', key, e));
+          }
+        }
+        if (deleted > 0) console.log('[room-cleanup] deleted', deleted, 'stale room(s)');
+      }).catch(e => console.error('[room-cleanup] scan failed:', e));
+    }, 2000);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [roomCode, isSpectator]);
+
   // Subscribe to the room's auth node so we know whether a PIN has been set
   // and what it is (so we can validate the one stored in localStorage).
   useEffect(() => {
@@ -840,6 +874,12 @@ function App() {
     saveTimerRef.current = setTimeout(() => {
       lastSavedRef.current = json;
       ref.set(state).catch(e => console.error('write failed:', e));
+      // Bump the room's lastActivityAt for stale-room cleanup tracking.
+      try {
+        window.__BOTC_DB__.ref('rooms/' + roomCode + '/lastActivityAt')
+          .set(firebase.database.ServerValue.TIMESTAMP)
+          .catch(() => {});
+      } catch {}
     }, 200);
     return () => clearTimeout(saveTimerRef.current);
   }, [state, roomCode, loaded, isSpectator, authed]);

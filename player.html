@@ -91,6 +91,16 @@ function saveGame(g) {
   __saveTimer = setTimeout(() => {
     __lastSavedJson = json;
     __gameRef.set(g).catch(e => console.error('player write failed:', e));
+    // Bump the room's lastActivityAt for stale-room cleanup tracking. The
+    // __gameRef is rooms/<CODE>/state, so its parent is rooms/<CODE>.
+    try {
+      const parent = __gameRef.parent;
+      if (parent) {
+        parent.child('lastActivityAt')
+          .set(firebase.database.ServerValue.TIMESTAMP)
+          .catch(() => {});
+      }
+    } catch {}
   }, 150);
 }
 
