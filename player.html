@@ -99,13 +99,29 @@ function getRoomFromUrl() {
 }
 
 function getOrCreateClientId() {
-  // Per-tab/session client ID. Two tabs on the same device = two different clients,
-  // which is exactly what we want for duplicate-claim detection.
-  let id = sessionStorage.getItem(CLIENT_ID_KEY);
+  // Persistent per-(device, room) client ID. Stored in localStorage so it
+  // survives tab eviction (iOS Safari aggressively kills backgrounded tabs)
+  // and browser restarts — without this, a player whose tab was suspended
+  // came back with a new random id, couldn't see their seat as theirs, and
+  // had to ask the ST to release it before they could re-claim.
+  //
+  // Scoped by room so the same device joining different rooms over time
+  // still gets distinct ids. Falls back to a global key if no room is in
+  // the URL yet (will be re-scoped on the next page load with a room).
+  const room = (getRoomFromUrl() || '').toUpperCase();
+  const scopedKey = room ? (CLIENT_ID_KEY + '-' + room) : CLIENT_ID_KEY;
+  let id = null;
+  try { id = localStorage.getItem(scopedKey); } catch {}
   if (!id) {
-    id = 'c_' + Math.random().toString(36).slice(2, 10);
-    sessionStorage.setItem(CLIENT_ID_KEY, id);
+    // One-time migration: if an existing sessionStorage id is present (from
+    // before this change), promote it to localStorage so currently-active
+    // players don't lose their seats during the upgrade.
+    try { id = sessionStorage.getItem(CLIENT_ID_KEY); } catch {}
+    if (!id) id = 'c_' + Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem(scopedKey, id); } catch {}
   }
+  // Mirror back into sessionStorage so any legacy reader keeps working.
+  try { sessionStorage.setItem(CLIENT_ID_KEY, id); } catch {}
   return id;
 }
 
