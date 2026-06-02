@@ -2498,8 +2498,17 @@ function GrimoireSnapshotOverlay({ grimoire, onAccept }) {
 }
 
 // ---------------- Mount ----------------
+const BUILD_VERSION = 'Build 28 · 2026-06-01';
+function VersionBadge() {
+  return (
+    <div aria-hidden="true"
+      className="fixed bottom-1 right-2 text-[10px] text-stone-600 select-none pointer-events-none z-0">
+      {BUILD_VERSION}
+    </div>
+  );
+}
 const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(<App />);
+root.render(<><App /><VersionBadge /></>);
 </script>
 </body>
 </html>
